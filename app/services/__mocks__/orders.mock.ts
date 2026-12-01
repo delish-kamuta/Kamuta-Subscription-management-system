@@ -171,8 +171,9 @@ export async function mockCreateOrder(payload: OrderPayload): Promise<Order> {
     customer_name: payload.customer_name,
     customer_type: payload.customer_type,
     event_date: payload.event_date,
-    branch_id: payload.branch_id,
-    branch_name: branchName(payload.branch_id),
+    // Cashiers send no branch (the real backend uses theirs); mock a default
+    branch_id: payload.branch_id ?? "cavm",
+    branch_name: branchName(payload.branch_id ?? "cavm"),
     portions: payload.portions,
     agreed_price: payload.agreed_price,
     payment_status: default_status,

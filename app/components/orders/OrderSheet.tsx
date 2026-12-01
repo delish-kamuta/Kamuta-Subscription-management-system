@@ -11,6 +11,7 @@ import { Button } from "~/components/ui/button";
 import { useAppDispatch, useAppSelector } from "~/store/hooks";
 import { createOrderThunk, updateOrderThunk } from "~/store/ordersSlice";
 import type { Order, OrderCustomerType, OrderPaymentStatus } from "~/services/orders";
+import { UserRole } from "~/types/auth";
 
 type Props = {
   open: boolean;
@@ -27,6 +28,9 @@ const todayISO = () => new Date().toISOString().slice(0, 10);
 export function OrderSheet({ open, onOpenChange, onSuccess, initialData }: Props) {
   const dispatch = useAppDispatch();
   const branches = useAppSelector((s) => s.branches.items);
+  // Cashiers can only work in their own branch: the backend assigns it, so they
+  // never see or send a branch.
+  const isCashier = useAppSelector((s) => s.auth.user?.role) === UserRole.CASHIER;
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -83,7 +87,7 @@ export function OrderSheet({ open, onOpenChange, onSuccess, initialData }: Props
     setError("");
     setSuccess("");
     if (!customerName.trim()) return setError("Customer name is required");
-    if (!branchId) return setError("Pick a branch");
+    if (!isCashier && !branchId) return setError("Pick a branch");
     if (portions <= 0) return setError("Portions must be greater than 0");
     if (agreedPrice <= 0) return setError("Agreed price must be greater than 0");
 
@@ -93,7 +97,7 @@ export function OrderSheet({ open, onOpenChange, onSuccess, initialData }: Props
         customer_name: customerName.trim(),
         customer_type: customerType,
         event_date: eventDate,
-        branch_id: branchId,
+        ...(isCashier ? {} : { branch_id: branchId }),
         portions,
         agreed_price: agreedPrice,
         payment_status: paymentStatus,
@@ -167,7 +171,7 @@ export function OrderSheet({ open, onOpenChange, onSuccess, initialData }: Props
             </p>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
+          <div className={isCashier ? "" : "grid grid-cols-2 gap-2"}>
             <div className="space-y-2">
               <label className="text-sm font-medium">Event date *</label>
               <Input
@@ -177,20 +181,22 @@ export function OrderSheet({ open, onOpenChange, onSuccess, initialData }: Props
                 required
               />
             </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium">Branch *</label>
-              <select
-                value={branchId}
-                onChange={(e) => setBranchId(e.target.value)}
-                required
-                className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
-              >
-                <option value="" disabled>Select branch</option>
-                {branches.map((b) => (
-                  <option key={b.id} value={String(b.id)}>{b.name || b.id}</option>
-                ))}
-              </select>
-            </div>
+            {!isCashier && (
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Branch *</label>
+                <select
+                  value={branchId}
+                  onChange={(e) => setBranchId(e.target.value)}
+                  required
+                  className="w-full border border-gray-300 rounded-md px-3 py-2 text-sm"
+                >
+                  <option value="" disabled>Select branch</option>
+                  {branches.map((b) => (
+                    <option key={b.id} value={String(b.id)}>{b.name || b.id}</option>
+                  ))}
+                </select>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-2">

@@ -42,7 +42,7 @@ export interface OrderPayload {
   customer_name: string;
   customer_type: OrderCustomerType;
   event_date: string;
-  branch_id: string;
+  branch_id?: string;            // omitted for cashiers: the backend uses their branch
   portions: number;
   agreed_price: number;
   payment_status?: OrderPaymentStatus;   // server defaults from customer_type when omitted
