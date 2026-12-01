@@ -29,6 +29,9 @@ export default function OrdersPage() {
   const user = useAppSelector((s) => s.auth.user);
   const canAccess =
     user?.role === UserRole.ADMIN || user?.role === UserRole.CASHIER;
+  // Cashiers only see their own branch (enforced by the backend), so the
+  // branch filter and column are admin-only.
+  const isAdmin = user?.role === UserRole.ADMIN;
 
   const branches = useAppSelector((s) => s.branches.items);
   const branchesLoaded = useAppSelector((s) => s.branches.loaded);
@@ -144,16 +147,18 @@ export default function OrdersPage() {
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)}
               className="border border-gray-300 rounded-md px-3 py-2 text-sm" />
           </div>
-          <div>
-            <label className="text-xs text-gray-500 block mb-1">Branch</label>
-            <select value={branchId} onChange={(e) => setBranchId(e.target.value)}
-              className="border border-gray-300 rounded-md px-3 py-2 text-sm min-w-[160px] bg-white">
-              <option value="">All branches</option>
-              {branches.map((b) => (
-                <option key={b.id} value={String(b.id)}>{b.name || b.id}</option>
-              ))}
-            </select>
-          </div>
+          {isAdmin && (
+            <div>
+              <label className="text-xs text-gray-500 block mb-1">Branch</label>
+              <select value={branchId} onChange={(e) => setBranchId(e.target.value)}
+                className="border border-gray-300 rounded-md px-3 py-2 text-sm min-w-[160px] bg-white">
+                <option value="">All branches</option>
+                {branches.map((b) => (
+                  <option key={b.id} value={String(b.id)}>{b.name || b.id}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div>
             <label className="text-xs text-gray-500 block mb-1">Customer</label>
             <select
@@ -235,7 +240,7 @@ export default function OrdersPage() {
         <div className="p-4 border-b border-gray-200 text-sm text-gray-500 flex flex-wrap items-center justify-between gap-2">
           <span>
             {loading ? "Loading…" : `${items.length} order${items.length === 1 ? "" : "s"}`}
-            {branchId && <span className="text-gray-400"> · {branchLabel}</span>}
+            {isAdmin && branchId && <span className="text-gray-400"> · {branchLabel}</span>}
           </span>
           <span className="text-xs text-gray-400">
             Cost = direct ingredients + portion-share of shared buffet cost
@@ -248,7 +253,7 @@ export default function OrdersPage() {
                 <TableHead>Event date</TableHead>
                 <TableHead>Customer</TableHead>
                 <TableHead>Type</TableHead>
-                <TableHead>Branch</TableHead>
+                {isAdmin && <TableHead>Branch</TableHead>}
                 <TableHead className="text-right">Portions</TableHead>
                 <TableHead className="text-right">Agreed price</TableHead>
                 <TableHead className="text-right">Cost</TableHead>
@@ -261,7 +266,7 @@ export default function OrdersPage() {
             <TableBody>
               {!loading && items.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={11} className="text-center text-sm text-gray-500 py-6">
+                  <TableCell colSpan={isAdmin ? 11 : 10} className="text-center text-sm text-gray-500 py-6">
                     No orders in this range — create one to record income from student
                     groups or campus events.
                   </TableCell>
@@ -283,7 +288,7 @@ export default function OrdersPage() {
                       {o.customer_type === "student" ? "Student" : "Campus"}
                     </span>
                   </TableCell>
-                  <TableCell className="text-sm">{o.branch_name || o.branch_id}</TableCell>
+                  {isAdmin && <TableCell className="text-sm">{o.branch_name || o.branch_id}</TableCell>}
                   <TableCell className="text-right font-mono">{o.portions}</TableCell>
                   <TableCell className="text-right font-mono">{formatCurrency(o.agreed_price)}</TableCell>
                   <TableCell
@@ -330,15 +335,18 @@ export default function OrdersPage() {
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-red-500 hover:text-red-600"
-                        onClick={() => handleDelete(o)}
-                        title="Delete order"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
+                      {/* Deleting a recorded sale is admin-only (backend enforces this too) */}
+                      {isAdmin && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-red-500 hover:text-red-600"
+                          onClick={() => handleDelete(o)}
+                          title="Delete order"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   </TableCell>
                 </TableRow>
