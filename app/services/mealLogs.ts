@@ -40,11 +40,11 @@ export type MealLogsQuery = Partial<{
   scanned_by: string
   page: number
   limit: number
-  // Sent for forward compatibility; backend support pending
-  search: string
+  search: string     // client name, reg number, log ID or client user ID
+  // YYYY-MM-DD, inclusive, Africa/Kigali days
   date_from: string
   date_to: string
-  meal_time: string
+  meal_time: string  // "Lunch" | "Supper"
 }>
 
 export async function listMealLogs(query: MealLogsQuery = {}): Promise<MealLogsResponse> {
@@ -69,6 +69,55 @@ export async function listMealLogs(query: MealLogsQuery = {}): Promise<MealLogsR
     return { success: raw?.success ?? true, message: raw?.message, data: items, pagination }
   } catch (e: any) {
     return { success: false, message: e?.message || "Network error" }
+  }
+}
+
+export interface AllMealLogsResult {
+  success: boolean
+  message?: string
+  items: MealLogItem[]
+  totalItems: number
+  /** true when the safety cap stopped us before every page was fetched */
+  truncated: boolean
+}
+
+/**
+ * Fetch every page matching `query` (page/limit are ignored), with bounded
+ * concurrency so large result sets don't exhaust browser connections.
+ */
+export async function listAllMealLogs(
+  query: MealLogsQuery = {},
+  opts: { pageSize?: number; maxPages?: number; concurrency?: number } = {}
+): Promise<AllMealLogsResult> {
+  const { pageSize = 100, maxPages = 200, concurrency = 10 } = opts
+  const { page: _p, limit: _l, ...base } = query
+
+  const first = await listMealLogs({ ...base, page: 1, limit: pageSize })
+  if (!first.success) {
+    return { success: false, message: first.message, items: [], totalItems: 0, truncated: false }
+  }
+
+  let items: MealLogItem[] = first.data ?? []
+  const reportedPages = first.pagination?.total_pages ?? 1
+  const pages = Math.min(reportedPages, maxPages)
+
+  for (let start = 2; start <= pages; start += concurrency) {
+    const end = Math.min(start + concurrency, pages + 1)
+    const batch: Promise<MealLogsResponse>[] = []
+    for (let p = start; p < end; p++) batch.push(listMealLogs({ ...base, page: p, limit: pageSize }))
+    const results = await Promise.all(batch)
+    const failed = results.find((r) => !r.success)
+    if (failed) {
+      return { success: false, message: failed.message || "Failed to fetch meal logs", items: [], totalItems: 0, truncated: false }
+    }
+    for (const r of results) items = items.concat(r.data ?? [])
+  }
+
+  return {
+    success: true,
+    items,
+    totalItems: first.pagination?.total_items ?? items.length,
+    truncated: reportedPages > maxPages,
   }
 }
 

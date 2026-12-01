@@ -1,4 +1,4 @@
-import { LayoutDashboard, Banknote, Settings, HandPlatter, WalletCards, QrCode, ScanLine, Users, MessageSquare, Building2 } from "lucide-react"
+import { LayoutDashboard, Banknote, Settings, HandPlatter, WalletCards, QrCode, ScanLine, Users, MessageSquare, Building2, CalendarClock } from "lucide-react"
 
 export const sidebarItems = [
   {
@@ -35,6 +35,13 @@ export const sidebarItems = [
     label: "Subscriptions",
     href: "/subscription",
     roles: ["cashier", "admin"], // Only for cashier and admin
+  },
+  {
+    id: 33,
+    icon: CalendarClock,
+    label: "Event Orders",
+    href: "/orders",
+    roles: ["cashier", "admin"],
   },
   {
     id: 6,

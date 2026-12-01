@@ -61,6 +61,8 @@ const mealLogsSlice = createSlice({
         state.lastFetched = Date.now();
       })
       .addCase(fetchMealLogsThunk.rejected, (state, action) => {
+        // A newer request superseded this one — leave state to the newer request.
+        if (action.meta.aborted) return;
         state.loading = false;
         state.error = (action.payload as string) || "Failed to fetch meal logs";
       });

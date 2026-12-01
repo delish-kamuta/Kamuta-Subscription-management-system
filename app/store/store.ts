@@ -7,6 +7,7 @@ import subscriptionsReducer from './subscriptionsSlice';
 import allSubscriptionsReducer from './allSubscriptionsSlice';
 import mealLogsReducer from './mealLogsSlice';
 import paymentsReducer from './paymentsSlice';
+import ordersReducer from './ordersSlice';
 
 export const store = configureStore({
   reducer: {
@@ -18,6 +19,7 @@ export const store = configureStore({
     allSubscriptions: allSubscriptionsReducer,
     mealLogs: mealLogsReducer,
     payments: paymentsReducer,
+    orders: ordersReducer,
   },
 });
 

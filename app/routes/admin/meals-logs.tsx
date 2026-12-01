@@ -26,7 +26,7 @@ import { useAppSelector, useAppDispatch } from "~/store/hooks";
 import { fetchUsersThunk } from "~/store/usersSlice";
 import { fetchBranchesThunk } from "~/store/branchesSlice";
 import { fetchMealLogsThunk } from "~/store/mealLogsSlice";
-import { listMealLogs, type MealLogItem, type MealLogsQuery } from "~/services/mealLogs";
+import { listAllMealLogs, type MealLogItem, type MealLogsQuery } from "~/services/mealLogs";
 import { MealLogsStats } from "~/components/meal-logs/MealLogsStats";
 
 const MealsLogs = () => {
@@ -48,18 +48,28 @@ const MealsLogs = () => {
   const mealLogs = Array.isArray(mealLogsState.items) ? mealLogsState.items : [];
   const mealLogsLoading = mealLogsState.loading;
   const mealLogsError = mealLogsState.error;
-  const totalPages = mealLogsState.totalPages || 1;
-  const totalItems = mealLogsState.totalItems || 0;
   const branches = useAppSelector((state) => state.branches.items);
   const branchesLoaded = useAppSelector((state) => state.branches.loaded);
   const users = useAppSelector((state) => state.users.items);
   const usersLoaded = useAppSelector((state) => state.users.loaded);
 
-  // Debounce search input (~300ms) before pushing into the query
+  // Debounce search input (~300ms); a new search starts again from page 1
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedSearch(searchTerm), 300);
+    const t = setTimeout(() => {
+      setDebouncedSearch((prev) => {
+        if (prev !== searchTerm) setCurrentPage(1);
+        return searchTerm;
+      });
+    }, 300);
     return () => clearTimeout(t);
   }, [searchTerm]);
+
+  // Change a filter and go back to page 1 in the same render, so we never
+  // fetch "new filter + old page" (the source of the stale-page race).
+  const withPageReset = <T,>(setter: (v: T) => void) => (v: T) => {
+    setter(v);
+    setCurrentPage(1);
+  };
 
   const resolveBranchName = useMemo(() => {
     const map = new Map<string, string>();
@@ -83,70 +93,60 @@ const MealsLogs = () => {
     const userRole = user?.role || UserRole.CASHIER;
     const isCashier = userRole === UserRole.CASHIER;
 
-  // Build role-aware query for API — server-side pagination + filtering
+  const userId = user?.id != null ? String(user.id) : "";
+  const userBranchId = user?.branch_id != null ? String(user.branch_id) : "";
+
+  // All filters are applied by the backend (database), with server-side pagination.
   const query: MealLogsQuery = useMemo(() => {
-    const base: MealLogsQuery = { page: currentPage, limit: itemsPerPage };
+    const base: MealLogsQuery = {};
     if (clientTypeFilter) base.client_type = clientTypeFilter;
     if (mealTypeFilter)   base.meal_type = mealTypeFilter;
     if (sourceFilter)     base.deduction_source = sourceFilter;
-    if (debouncedSearch)  base.search = debouncedSearch;   // backend support pending
-    if (startDate)        base.date_from = startDate;      // backend support pending
-    if (endDate)          base.date_to = endDate;          // backend support pending
-    if (mealTimeFilter)   base.meal_time = mealTimeFilter; // backend support pending
+    if (mealTimeFilter)   base.meal_time = mealTimeFilter;
+    if (startDate)        base.date_from = startDate;
+    if (endDate)          base.date_to = endDate;
+    const term = debouncedSearch.trim();
+    if (term)             base.search = term;
 
     if (userRole === UserRole.ADMIN) {
       if (branchFilter) base.branch_id = branchFilter;
     } else if (userRole === UserRole.CASHIER) {
-      if (user?.branch_id) base.branch_id = String(user.branch_id);
+      if (userBranchId) base.branch_id = userBranchId;
     } else if (userRole === UserRole.WAITSTAFF) {
-      base.scanned_by = String(user?.id || "");
+      base.scanned_by = userId;
     } else {
-      base.client_user_id = String(user?.id || "");
+      base.client_user_id = userId;
     }
     return base;
-  }, [currentPage, itemsPerPage, clientTypeFilter, mealTypeFilter, sourceFilter,
-      debouncedSearch, startDate, endDate, mealTimeFilter, branchFilter, userRole, user]);
-
-  // Any filter change resets to page 1 so the next fetch is a fresh view
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [debouncedSearch, branchFilter, clientTypeFilter, mealTypeFilter,
-      sourceFilter, mealTimeFilter, startDate, endDate]);
+  }, [clientTypeFilter, mealTypeFilter, sourceFilter, mealTimeFilter, startDate, endDate,
+      debouncedSearch, branchFilter, userRole, userId, userBranchId]);
 
   useEffect(() => {
-    dispatch(fetchMealLogsThunk(query));
+    if (!user) return; // wait for auth so role scoping is never skipped
+    const request = dispatch(fetchMealLogsThunk({ ...query, page: currentPage, limit: itemsPerPage }));
+    // Cancel the in-flight request if filters/page change before it returns,
+    // so a slow, stale response can never overwrite the newer one.
+    return () => request.abort();
+  }, [dispatch, query, currentPage, itemsPerPage, user]);
+
+  useEffect(() => {
     if (!usersLoaded) dispatch(fetchUsersThunk());
     if (!branchesLoaded) dispatch(fetchBranchesThunk());
-  }, [dispatch, query, usersLoaded, branchesLoaded]);
+  }, [dispatch, usersLoaded, branchesLoaded]);
+
+  const totalItems = mealLogsState.totalItems || 0;
+  const totalPages = Math.max(1, mealLogsState.totalPages || 1);
+  const visibleLogs = mealLogs;
 
   const handleExport = async () => {
     if (exporting) return;
     setExporting(true);
     try {
-      const EXPORT_LIMIT = 100; // backend max page size
-      const MAX_PAGES = 500;    // safety cap: 50k rows
-      const CONCURRENCY = 10;
-
-      // Strip pagination from the current query — we'll page through ourselves
-      const { page: _p, limit: _l, ...baseQuery } = query;
-
-      const first = await listMealLogs({ ...baseQuery, page: 1, limit: EXPORT_LIMIT });
-      if (!first.success) throw new Error(first.message || "Failed to fetch export data");
-
-      let allRows: MealLogItem[] = first.data ?? [];
-      const totalPagesExp = Math.min(first.pagination?.total_pages ?? 1, MAX_PAGES);
-
-      for (let start = 2; start <= totalPagesExp; start += CONCURRENCY) {
-        const batch: Promise<any>[] = [];
-        const end = Math.min(start + CONCURRENCY, totalPagesExp + 1);
-        for (let p = start; p < end; p++) {
-          batch.push(listMealLogs({ ...baseQuery, page: p, limit: EXPORT_LIMIT }));
-        }
-        const results = await Promise.all(batch);
-        for (const r of results) {
-          if (r.success) allRows = allRows.concat(r.data ?? []);
-        }
-      }
+      // 100 rows per request, up to 1,000 requests (100k rows)
+      const res = await listAllMealLogs(query, { maxPages: 1000 });
+      if (!res.success) throw new Error(res.message || "Failed to fetch export data");
+      const allRows: MealLogItem[] = res.items;
+      if (res.truncated) alert(`Export limited to the most recent ${allRows.length.toLocaleString()} logs. Narrow the filters to export older logs.`);
 
       const headers = [
         "Client ID", "Client Name", "Client Type", "Meal Type", "Source",
@@ -205,7 +205,7 @@ const MealsLogs = () => {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
               <Input
                 type="text"
-                placeholder="Search by Log ID or Client User ID"
+                placeholder="Search by client name, client ID or log ID"
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 className="w-full pl-10 border-gray-300"
@@ -221,7 +221,7 @@ const MealsLogs = () => {
                 <label className="text-xs text-gray-500 block mb-1">Branch</label>
                 <select
                   value={branchFilter}
-                  onChange={(e) => setBranchFilter(e.target.value)}
+                  onChange={(e) => withPageReset(setBranchFilter)(e.target.value)}
                   className="w-full text-sm border border-gray-300 rounded-md px-3 py-2 bg-white"
                 >
                   <option value="">All</option>
@@ -237,7 +237,7 @@ const MealsLogs = () => {
               <label className="text-xs text-gray-500 block mb-1">Client Type</label>
               <select
                 value={clientTypeFilter}
-                onChange={(e) => setClientTypeFilter(e.target.value)}
+                onChange={(e) => withPageReset(setClientTypeFilter)(e.target.value)}
                 className="w-full text-sm border border-gray-300 rounded-md px-3 py-2 bg-white"
               >
                 <option value="">All</option>
@@ -252,7 +252,7 @@ const MealsLogs = () => {
               <label className="text-xs text-gray-500 block mb-1">Meal Type</label>
               <select
                 value={mealTypeFilter}
-                onChange={(e) => setMealTypeFilter(e.target.value)}
+                onChange={(e) => withPageReset(setMealTypeFilter)(e.target.value)}
                 className="w-full text-sm border border-gray-300 rounded-md px-3 py-2 bg-white"
               >
                 <option value="">All</option>
@@ -267,7 +267,7 @@ const MealsLogs = () => {
               <label className="text-xs text-gray-500 block mb-1">Meal Time</label>
               <select
                 value={mealTimeFilter}
-                onChange={(e) => setMealTimeFilter(e.target.value)}
+                onChange={(e) => withPageReset(setMealTimeFilter)(e.target.value)}
                 className="w-full text-sm border border-gray-300 rounded-md px-3 py-2 bg-white"
               >
                 <option value="">All Day</option>
@@ -281,7 +281,7 @@ const MealsLogs = () => {
               <label className="text-xs text-gray-500 block mb-1">Source</label>
               <select
                 value={sourceFilter}
-                onChange={(e) => setSourceFilter(e.target.value)}
+                onChange={(e) => withPageReset(setSourceFilter)(e.target.value)}
                 className="w-full text-sm border border-gray-300 rounded-md px-3 py-2 bg-white"
               >
                 <option value="">All</option>
@@ -302,14 +302,16 @@ const MealsLogs = () => {
                 <input
                   type="date"
                   value={startDate}
-                  onChange={(e) => setStartDate(e.target.value)}
+                  onChange={(e) => withPageReset(setStartDate)(e.target.value)}
+                  max={endDate || undefined}
                   className="text-sm outline-none w-32"
                 />
                 <span className="text-gray-400 text-sm">to</span>
                 <input
                   type="date"
                   value={endDate}
-                  onChange={(e) => setEndDate(e.target.value)}
+                  onChange={(e) => withPageReset(setEndDate)(e.target.value)}
+                  min={startDate || undefined}
                   className="text-sm outline-none w-32"
                 />
               </div>
@@ -317,7 +319,7 @@ const MealsLogs = () => {
                 <Button
                   variant="ghost"
                   className="text-sm"
-                  onClick={() => { setStartDate(""); setEndDate(""); }}
+                  onClick={() => { setStartDate(""); setEndDate(""); setCurrentPage(1); }}
                 >
                   Clear
                 </Button>
@@ -369,7 +371,7 @@ const MealsLogs = () => {
             <div className="px-4 md:px-6 py-2 text-sm text-gray-500  border-gray-100 bg-gray-50/50 flex w-full justify-end gap-2">
                Found <span className="font-medium text-green-600">{totalItems.toLocaleString()}</span> meal logs
                <span className="text-gray-400 text-xs self-center">
-                 (page {mealLogsState.currentPage || currentPage} of {totalPages})
+                 (page {currentPage} of {totalPages})
                </span>
             </div>
             {/* Logs Table */}
@@ -389,7 +391,7 @@ const MealsLogs = () => {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {mealLogs.map((item) => (
+              {visibleLogs.map((item) => (
                 <TableRow key={item.id}>
                   <TableCell className="text-sm font-medium">
                     {item.clientUser?.full_name || resolveUserName(item.client_user_id) ||
@@ -410,7 +412,7 @@ const MealsLogs = () => {
                   )}
                 </TableRow>
               ))}
-              {!mealLogsLoading && mealLogs.length === 0 && (
+              {!mealLogsLoading && visibleLogs.length === 0 && (
                 <TableRow>
                   <TableCell colSpan={7} className="text-center text-sm text-gray-500">
                     No logs found
@@ -455,7 +457,7 @@ const MealsLogs = () => {
               </div>
               <Button
                 onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
+                disabled={currentPage >= totalPages}
                 variant="outline"
               >
                 Next →
