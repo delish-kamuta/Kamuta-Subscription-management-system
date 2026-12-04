@@ -2,7 +2,7 @@ import { Header } from "../../../components/Header"
 import { SidebarTrigger } from "~/components/ui/sidebar"
 import { useSearchParams } from "react-router-dom"
 import { useAppSelector, useAppDispatch } from "~/store/hooks"
-import { UserRole } from "~/types/auth"
+import { UserRole, isAdmin } from "~/types/auth";
 import { Download } from "lucide-react"
 import { useWorkerWallet } from "~/hooks/useWorkerWallet"
 import { exportWalletTransactionsToPDF } from "~/lib/export-utils"
@@ -38,7 +38,7 @@ export default function WalletPage() {
   }, [data?.transactions, startDate, endDate]);
 
   useEffect(() => {
-    if (!usersLoaded && (user?.role === UserRole.ADMIN || (UserRole as any)?.CASHIER === user?.role)) {
+    if (!usersLoaded && (isAdmin(user?.role) || (UserRole as any)?.CASHIER === user?.role)) {
       dispatch(fetchUsersThunk())
     }
   }, [usersLoaded, dispatch, user?.role])
@@ -63,7 +63,7 @@ export default function WalletPage() {
       />
 
       <section className="bg-white p-6 rounded-lg shadow mt-6">
-        {(user?.role === UserRole.ADMIN || (UserRole as any)?.CASHIER === user?.role) && (
+        {(isAdmin(user?.role) || (UserRole as any)?.CASHIER === user?.role) && (
           <div className="mb-6 flex gap-2">
             <AddWalletPaymentSheet 
               userId={selectedUserId || String(user?.id || '')} 
