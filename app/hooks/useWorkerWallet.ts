@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react"
 import { getWorkerWallet, getWorkerWalletTransactions } from "~/services/wallet"
-import { UserRole } from "~/types/auth"
+import { UserRole, isAdmin } from "~/types/auth";
 
 export function useWorkerWallet(user: any, selectedUserId?: string) {
   const [loading, setLoading] = useState(false)
@@ -13,7 +13,7 @@ export function useWorkerWallet(user: any, selectedUserId?: string) {
     if (!targetId) return
 
     // Allow admins/cashiers to open any user's wallet via userId; workers can open their own
-    if (!selectedUserId && role !== UserRole.WORKER && role !== UserRole.ADMIN) { return }
+    if (!selectedUserId && role !== UserRole.WORKER && !isAdmin(role)) { return }
 
     setLoading(true); setError('')
     try {

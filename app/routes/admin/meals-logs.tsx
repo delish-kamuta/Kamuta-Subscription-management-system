@@ -2,7 +2,7 @@ import { Header } from "../../../components/Header";
 import { SidebarTrigger } from "~/components/ui/sidebar";
 import { Search, Calendar, Download } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { UserRole } from "~/types/auth";
+import { UserRole, isAdmin } from "~/types/auth";
 import {
   Table,
   TableBody,
@@ -108,7 +108,7 @@ const MealsLogs = () => {
     const term = debouncedSearch.trim();
     if (term)             base.search = term;
 
-    if (userRole === UserRole.ADMIN) {
+    if (isAdmin(userRole)) {
       if (branchFilter) base.branch_id = branchFilter;
     } else if (userRole === UserRole.CASHIER) {
       if (userBranchId) base.branch_id = userBranchId;
@@ -216,7 +216,7 @@ const MealsLogs = () => {
           {/* Filters Grid */}
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 mb-4">
             {/* Branch Filter (Admin only) */}
-            {userRole === UserRole.ADMIN && (
+            {isAdmin(userRole) && (
               <div>
                 <label className="text-xs text-gray-500 block mb-1">Branch</label>
                 <select

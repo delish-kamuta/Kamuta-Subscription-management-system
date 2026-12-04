@@ -22,6 +22,7 @@ export default [
     route("branches", "routes/admin/branches.tsx"),
     route("feedback", "routes/admin/feedback.tsx"),
     route("orders", "routes/admin/orders.tsx"),
+    route("activity-log", "routes/admin/activity-log.tsx"),
   ]),
   route("/auth/login", "routes/auth/login.tsx"),
   route("/auth/signup", "routes/auth/signup.tsx"),

@@ -3,7 +3,7 @@ import { useAppDispatch, useAppSelector } from "~/store/hooks";
 import { fetchBranchesThunk } from "~/store/branchesSlice";
 import { fetchUsersThunk } from "~/store/usersSlice";
 import { exportToCsv } from "~/lib/utils";
-import { UserRole, mapApiRoleToUserRole } from "~/types/auth";
+import { UserRole, mapApiRoleToUserRole, isAdmin as isAdminRole } from "~/types/auth";
 import {
   listAllPayments,
   listPayments,
@@ -74,7 +74,7 @@ export const usePaymentStats = (itemsPerPage: number = 20) => {
     return list
       .filter((u: any) => {
         const role = mapApiRoleToUserRole(u.role);
-        return role === UserRole.CASHIER || role === UserRole.ADMIN;
+        return role === UserRole.CASHIER || isAdminRole(role);
       })
       .map((u: any) => ({ id: String(u.id), name: u.full_name || u.username || "Unknown" }))
       .sort((a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name));
@@ -103,7 +103,7 @@ export const usePaymentStats = (itemsPerPage: number = 20) => {
     setCurrentPage(1);
   };
 
-  const isAdmin = user?.role === UserRole.ADMIN;
+  const isAdmin = isAdminRole(user?.role);
 
   const query: PaymentsQuery = useMemo(() => {
     const q: PaymentsQuery = {};

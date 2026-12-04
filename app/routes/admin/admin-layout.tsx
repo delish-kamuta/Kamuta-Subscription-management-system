@@ -8,7 +8,7 @@ import { UserRole } from '~/types/auth';
 const AdminLayout = () => {
   return (
     <SidebarProvider>
-      <ProtectedRoute allowedRoles={[UserRole.ADMIN, UserRole.CASHIER, UserRole.WAITSTAFF, UserRole.STUDENT, UserRole.WORKER]}>
+      <ProtectedRoute allowedRoles={[UserRole.SUPER_ADMIN, UserRole.ADMIN, UserRole.CASHIER, UserRole.WAITSTAFF, UserRole.STUDENT, UserRole.WORKER]}>
         <div className="admin-layout flex w-full">
           <aside className=''>
             <AppSidebar />

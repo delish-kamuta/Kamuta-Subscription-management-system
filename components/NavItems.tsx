@@ -12,19 +12,21 @@ const NavItems = () => {
   // Default to STUDENT for guests
   const userRole = user?.role || UserRole.STUDENT;
   
-  // Map UserRole enum to sidebar role strings
-  const roleMap: Record<UserRole, string> = {
-    [UserRole.CASHIER]: "cashier",
-    [UserRole.WAITSTAFF]: "scanner",
-    [UserRole.ADMIN]: "admin",
-    [UserRole.STUDENT]: "student",
-    [UserRole.WORKER]: "worker",
+  // Map UserRole enum to the sidebar role strings it may see. A super admin
+  // sees every admin item plus the super-admin-only ones (Activity Log).
+  const roleMap: Record<UserRole, string[]> = {
+    [UserRole.SUPER_ADMIN]: ["super_admin", "admin"],
+    [UserRole.CASHIER]: ["cashier"],
+    [UserRole.WAITSTAFF]: ["scanner"],
+    [UserRole.ADMIN]: ["admin"],
+    [UserRole.STUDENT]: ["student"],
+    [UserRole.WORKER]: ["worker"],
   };
   
-  const mappedRole = roleMap[userRole];
+  const mappedRoles = roleMap[userRole] ?? [];
   
   const filteredItems = sidebarItems
-    .filter((item) => item.roles?.includes(mappedRole))
+    .filter((item) => item.roles?.some((r) => mappedRoles.includes(r)))
     .filter((item) => {
       // Hide "My QR Code" for guests and regular clients
       if (item.label === "My QR Code") {

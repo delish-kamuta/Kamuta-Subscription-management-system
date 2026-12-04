@@ -1,4 +1,4 @@
-import { LayoutDashboard, Banknote, Settings, HandPlatter, WalletCards, QrCode, ScanLine, Users, MessageSquare, Building2, CalendarClock } from "lucide-react"
+import { LayoutDashboard, Banknote, Settings, HandPlatter, WalletCards, QrCode, ScanLine, Users, MessageSquare, Building2, CalendarClock, History } from "lucide-react"
 
 export const sidebarItems = [
   {
@@ -70,6 +70,13 @@ export const sidebarItems = [
     label: "Feedback",
     href: "/feedback",
     roles: ["admin"],
+  },
+  {
+    id: 34,
+    icon: History,
+    label: "Activity Log",
+    href: "/activity-log",
+    roles: ["super_admin"], // Super admin only (the API returns 403 to everyone else)
   },
 ];
 

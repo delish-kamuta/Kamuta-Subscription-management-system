@@ -4,7 +4,7 @@ import { Header } from "../../../components/Header";
 import { SidebarTrigger } from "~/components/ui/sidebar";
 import { Button } from "~/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
-import { UserRole } from "~/types/auth";
+import { UserRole, isAdmin as isAdminRole } from "~/types/auth";
 import { useAppDispatch, useAppSelector } from "~/store/hooks";
 import { fetchBranchesThunk } from "~/store/branchesSlice";
 import {
@@ -16,6 +16,7 @@ import {
 import type { Order, OrderCustomerType, OrderPaymentStatus } from "~/services/orders";
 import { formatCurrency } from "~/lib/utils";
 import { OrderSheet } from "~/components/orders/OrderSheet";
+import { ActivityHistoryButton } from "~/components/activity/ActivityHistoryButton";
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 const daysAgoISO = (n: number) => {
@@ -28,10 +29,10 @@ export default function OrdersPage() {
   const dispatch = useAppDispatch();
   const user = useAppSelector((s) => s.auth.user);
   const canAccess =
-    user?.role === UserRole.ADMIN || user?.role === UserRole.CASHIER;
+    isAdminRole(user?.role) || user?.role === UserRole.CASHIER;
   // Cashiers only see their own branch (enforced by the backend), so the
   // branch filter and column are admin-only.
-  const isAdmin = user?.role === UserRole.ADMIN;
+  const isAdmin = isAdminRole(user?.role);
 
   const branches = useAppSelector((s) => s.branches.items);
   const branchesLoaded = useAppSelector((s) => s.branches.loaded);
@@ -335,6 +336,12 @@ export default function OrdersPage() {
                       >
                         <Pencil className="h-4 w-4" />
                       </Button>
+                      <ActivityHistoryButton
+                        entity="order"
+                        entityId={o.id}
+                        title={o.customer_name}
+                        className="px-2 py-1 text-xs rounded-md hover:bg-gray-100 inline-flex items-center gap-1 text-gray-600"
+                      />
                       {/* Deleting a recorded sale is admin-only (backend enforces this too) */}
                       {isAdmin && (
                         <Button

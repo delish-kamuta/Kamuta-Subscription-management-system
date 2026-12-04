@@ -3,7 +3,9 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~
 import { Skeleton } from "~/components/ui/skeleton"
 import { Search } from "lucide-react"
 import { Input } from "~/components/ui/input"
-import type { Student } from "~/types/auth"
+import { getUserPermissions, type Student } from "~/types/auth"
+import { useAppSelector } from "~/store/hooks"
+import { ActivityHistoryButton } from "~/components/activity/ActivityHistoryButton"
 
 export interface UserRow {
   id: string
@@ -28,6 +30,8 @@ type Props = {
 }
 
 export function UsersTable({ users, isLoading = false, onView, onEdit, onDelete, onAdminResetPassword, branches = [] }: Props) {
+  // Only offer actions the API would allow (e.g. admins can't manage a super admin)
+  const viewer = useAppSelector((state) => state.auth.user)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [pendingUser, setPendingUser] = useState<UserRow | null>(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -117,7 +121,7 @@ export function UsersTable({ users, isLoading = false, onView, onEdit, onDelete,
             <option value="all">All Roles</option>
             {uniqueRoles.map(role => (
               <option key={role} value={role}>
-                {role.charAt(0).toUpperCase() + role.slice(1)}
+                {role === 'super_admin' ? 'Super admin' : role.charAt(0).toUpperCase() + role.slice(1)}
               </option>
             ))}
           </select>
@@ -159,8 +163,8 @@ export function UsersTable({ users, isLoading = false, onView, onEdit, onDelete,
                   <TableCell className="font-medium">{user.full_name}</TableCell>
                   <TableCell>{user.phone}</TableCell>
                   <TableCell>
-                    <span className="px-2 py-1 rounded-full text-xs bg-blue-100 text-blue-800">
-                      {user.role}
+                    <span className={`px-2 py-1 rounded-full text-xs ${user.role === 'super_admin' ? 'bg-purple-100 text-purple-800' : 'bg-blue-100 text-blue-800'}`}>
+                      {user.role === 'super_admin' ? 'super admin' : user.role}
                     </span>
                     {(user.role.toLowerCase() === 'scanner' || user.role.toLowerCase() === 'cashier') && (
                       <p className="mt-1 text-xs text-gray-500">
@@ -173,32 +177,44 @@ export function UsersTable({ users, isLoading = false, onView, onEdit, onDelete,
                   <TableCell>{branches.find(b => String(b.id) === String(user.branch_id))?.name || '-'}</TableCell>
                   <TableCell>{new Date(user.created_at).toLocaleDateString()}</TableCell>
                   <TableCell className="text-right">
-                  <div className="flex justify-end gap-2">
+                  {(() => {
+                    const can = getUserPermissions(viewer, user)
+                    return (
+                  <div className="flex justify-end gap-2 flex-wrap">
                     <button
                       type="button"
                       className="px-2 py-1 text-xs rounded-md border border-slate-200 hover:bg-slate-50"
                       onClick={() => onView?.(user)}
                       aria-label={`View ${user.full_name}`}
                     >View</button>
+                    {can.edit && (
                     <button
                       type="button"
                       className="px-2 py-1 text-xs rounded-md border border-slate-200 hover:bg-slate-50"
                       onClick={() => onEdit?.(user)}
                       aria-label={`Edit ${user.full_name}`}
                     >Edit</button>
+                    )}
+                    {can.resetPassword && (
                     <button
                       type="button"
                       className="px-2 py-1 text-xs rounded-md border border-purple-200 text-purple-700 hover:bg-purple-50"
                       onClick={() => onAdminResetPassword?.(user)}
                       aria-label={`Admin reset password for ${user.full_name}`}
                     >Reset Password</button>
+                    )}
+                    {can.remove && (
                     <button
                       type="button"
                       className="px-2 py-1 text-xs rounded-md border border-red-200 text-red-600 hover:bg-red-50"
                       onClick={() => requestDelete(user)}
                       aria-label={`Delete ${user.full_name}`}
                     >Delete</button>
+                    )}
+                    <ActivityHistoryButton entity="user" entityId={user.id} title={user.full_name} />
                   </div>
+                    )
+                  })()}
                 </TableCell>
               </TableRow>
             ))

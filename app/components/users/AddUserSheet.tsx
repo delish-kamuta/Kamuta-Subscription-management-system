@@ -2,6 +2,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Input } from "~/components/ui/input"
 import { Button } from "~/components/ui/button"
 import {useAppSelector } from "~/store/hooks"
+import { CASHIER_MANAGEABLE_ROLES, isAdmin, isSuperAdmin } from "~/types/auth"
 
 type BranchOption = { id: string; name: string }
 
@@ -29,13 +30,14 @@ type Props = {
   staticBranches: BranchOption[]
   roles?: { id?: string; name: string }[]
   onSubmit: (e: React.FormEvent) => void
+  /** id of the user being edited/viewed, to detect editing your own account */
+  targetUserId?: string
 }
 
-export function AddUserSheet({ open, onOpenChange, error, successMessage, isLoading, formData, setFormData, branches,action, staticBranches, roles, onSubmit }: Props) {
+export function AddUserSheet({ open, onOpenChange, error, successMessage, isLoading, formData, setFormData, branches,action, staticBranches, roles, onSubmit, targetUserId }: Props) {
   const branchOptions = branches.length > 0 ? branches : staticBranches
   const user = useAppSelector((state)=>state.auth.user)
-  console.log()
-  const roleOptions = (roles && roles.length > 0)
+  const baseRoles = (roles && roles.length > 0)
     ? roles
     : [
         { name: 'student' },
@@ -44,6 +46,29 @@ export function AddUserSheet({ open, onOpenChange, error, successMessage, isLoad
         { name: 'scanner' },
         { name: 'admin' },
       ]
+
+  // Role options follow the backend rules:
+  // - only a super admin may assign the super_admin role;
+  // - a cashier may only assign student, scanner or worker, and can't move users
+  //   to another branch;
+  // - nobody can change their own role.
+  const viewerIsSuperAdmin = isSuperAdmin(user?.role)
+  const viewerIsCashier = String(user?.role || '').toLowerCase() === 'cashier'
+  const isViewOnly = action.includes("View")
+  const isEditingSelf = Boolean(targetUserId) && String(user?.id) === String(targetUserId)
+
+  let roleOptions = baseRoles.filter((r) => r.name !== 'super_admin')
+  if (viewerIsSuperAdmin) roleOptions = [...roleOptions, { name: 'super_admin' }]
+  if (viewerIsCashier) {
+    roleOptions = roleOptions.filter((r) => (CASHIER_MANAGEABLE_ROLES as readonly string[]).includes(r.name))
+  }
+  // Always show the user's current role when it can't be changed here
+  if (formData.role && !roleOptions.some((r) => r.name === formData.role) && (isEditingSelf || isViewOnly)) {
+    roleOptions = [{ name: formData.role }, ...roleOptions]
+  }
+  const roleLocked = isEditingSelf || isViewOnly
+  const branchLocked = viewerIsCashier || isViewOnly
+  const roleText = (name: string) => (name === 'super_admin' ? 'super admin' : name)
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -75,11 +100,14 @@ export function AddUserSheet({ open, onOpenChange, error, successMessage, isLoad
 
           <div className="space-y-2">
             <label htmlFor="role" className="text-sm font-medium">Role *</label>
-            <select id="role" value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })} required className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
+            <select id="role" value={formData.role} onChange={(e) => setFormData({ ...formData, role: e.target.value })} required disabled={roleLocked} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-70 disabled:cursor-not-allowed">
               {roleOptions.map((r) => (
-                <option key={r.id ?? r.name} value={r.name}>{r.name}</option>
+                <option key={r.id ?? r.name} value={r.name}>{roleText(r.name)}</option>
               ))}
             </select>
+            {isEditingSelf && !isViewOnly && (
+              <p className="text-xs text-gray-500">You cannot change your own role.</p>
+            )}
           </div>
 
           {(formData.role.toLowerCase() === 'scanner' || formData.role.toLowerCase() === 'cashier') && (
@@ -120,7 +148,7 @@ export function AddUserSheet({ open, onOpenChange, error, successMessage, isLoad
               <Input id="reg_number" type="text" value={formData.reg_number} onChange={(e) => setFormData({ ...formData, reg_number: e.target.value })} required={formData.role.toLowerCase() === 'student'} placeholder="STU2024001" />
             </div>
 
-            {user?.role === "ADMIN" && (
+            {isAdmin(user?.role) && (
                 <div className="space-y-2">
                   <label htmlFor="student_type" className="text-sm font-medium">Student Type</label>
                   <select
@@ -144,13 +172,17 @@ export function AddUserSheet({ open, onOpenChange, error, successMessage, isLoad
               value={formData.branch_id}
               onChange={(e) => setFormData({ ...formData, branch_id: e.target.value })}
               required={true}
-              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              disabled={branchLocked}
+              className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-70 disabled:cursor-not-allowed"
             >
               <option value="">Select a branch</option>
               {branchOptions.map((branch) => (
                 <option key={branch.id} value={branch.id}>{branch.name}</option>
               ))}
             </select>
+            {viewerIsCashier && !isViewOnly && (
+              <p className="text-xs text-gray-500">Cashiers can't move users to another branch.</p>
+            )}
           </div>
 
           <div className="space-y-2">

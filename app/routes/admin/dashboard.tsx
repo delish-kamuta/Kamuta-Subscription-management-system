@@ -10,7 +10,7 @@ import { listMealLogs, type MealLogItem } from "~/services/mealLogs";
 import { getOverviewStats, getDashboardOverview, type MonthlyData } from "~/services/overview";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "~/components/ui/table";
 import { useAppDispatch, useAppSelector } from "~/store/hooks";
-import { UserRole } from "~/types/auth";
+import { UserRole, isAdmin as isAdminRole } from "~/types/auth";
 import QuickAction from "../../../components/Quick-action"
 import ResetPasswordButton from "../../../components/ResetPasswordButton"
 import SubscriptionTable from "~/components/subscriptions/SubscriptionTable";
@@ -26,7 +26,7 @@ const Dashboard = () => {
   const userName = user?.name || "Guest";
   const userRole = user?.role;
   const isCashier = userRole === UserRole.CASHIER;
-  const isAdmin = userRole === UserRole.ADMIN;
+  const isAdmin = isAdminRole(userRole);
 
   const [stats, setStats] = useState<{
     id: string;

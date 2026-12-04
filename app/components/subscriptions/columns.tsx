@@ -23,7 +23,8 @@ import { useAppSelector, useAppDispatch } from "~/store/hooks";
 import { generateQrOtpForUser } from "~/services/qr";
 import { cancelSubscription, updateSubscription, updateStudentDetails, fetchSubscriptions } from "~/store/subscriptionsSlice";
 import { fetchBranchesThunk } from "~/store/branchesSlice";
-import { UserRole } from "~/types/auth";
+import { ActivityHistoryButton } from "~/components/activity/ActivityHistoryButton";
+import { UserRole, isAdmin as isAdminRole } from "~/types/auth";
 import { handleGenerateQr, printQrTicket, sendToMobilePrinter } from "~/lib/qr-utils";
 import dayjs from "dayjs";
 
@@ -46,7 +47,7 @@ function ActionDropdown({ item }: { item: SubscriptionItem }) {
   }>({ loading: false, error: '', data: null, image: '' });
 
   const { token, user } = useAppSelector((state) => state.auth);
-  const isAdmin = user?.role === UserRole.ADMIN;
+  const isAdmin = isAdminRole(user?.role);
   const { items: branches } = useAppSelector((s) => (s as any).branches || { items: [] });
   const dispatch = useAppDispatch();
 
@@ -238,6 +239,12 @@ const handleTopUpSave = async () => {
           <SheetHeader>
             <SheetTitle>Subscription Details</SheetTitle>
             <SheetDescription>Complete information about this subscription</SheetDescription>
+            {/* Super admin only: everything staff did to this subscription */}
+            {item.subscriptionId && (
+              <div>
+                <ActivityHistoryButton entity="subscription" entityId={String(item.subscriptionId)} title={item.clientName || item.id} />
+              </div>
+            )}
           </SheetHeader>
           <div className="mt-6 space-y-4">
             <div className="grid grid-cols-2 gap-4">

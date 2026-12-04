@@ -4,7 +4,7 @@ import { ActionsBar } from "~/components/users/ActionsBar"
 import { UsersTable } from "~/components/users/UsersTable"
 import { AddUserSheet } from "~/components/users/AddUserSheet"
 import { AddBranchSheet } from "~/components/branches/AddBranchSheet"
-import { UserRole } from "~/types/auth"
+import { UserRole, isAdmin } from "~/types/auth";
 import { useUsersPage } from "~/hooks/useUsersPage"
 
 export default function UsersPage() {
@@ -38,7 +38,7 @@ export default function UsersPage() {
   } = useUsersPage()
 
   // Only admins can access this page
-  if (currentUser?.role !== UserRole.ADMIN) {
+  if (!isAdmin(currentUser?.role)) {
     return (
       <main className="wrapper">
         <div className="flex items-center justify-center h-screen">
@@ -64,6 +64,17 @@ export default function UsersPage() {
         onOpenAddUser={() => { setIsAddUserOpen(true); fetchBranches(); }}
         onOpenAddBranch={() => setIsAddBranchOpen(true)}
       />
+
+      {/* Errors/successes from table actions (delete, reset password). Form errors show inside the form. */}
+      {!isAddUserOpen && !isEditUserOpen && error && (
+        <div className="mb-3 flex items-start justify-between gap-3 bg-red-50 text-red-700 border border-red-200 rounded-md px-4 py-3 text-sm" role="alert">
+          <span>{error}</span>
+          <button type="button" className="text-red-700 underline shrink-0" onClick={() => setError("")}>Dismiss</button>
+        </div>
+      )}
+      {!isAddUserOpen && !isEditUserOpen && successMessage && (
+        <div className="mb-3 bg-green-50 text-green-700 border border-green-200 rounded-md px-4 py-3 text-sm">{successMessage}</div>
+      )}
 
       <div className="px-4 md:px-6 py-2 text-sm text-gray-500 bg-white  flex w-full justify-end gap-2">
          Found <span className="font-medium text-green-600">{filteredUsers.length}</span> users
@@ -112,6 +123,7 @@ export default function UsersPage() {
           onOpenChange={(v) => { setIsViewUserOpen(v); if (!v) setSelectedUser(null) }}
           error={""}
           action ={"View User"}
+          targetUserId={selectedUser.id}
           successMessage={""}
           isLoading={false}
           formData={{
@@ -139,6 +151,7 @@ export default function UsersPage() {
           onOpenChange={(v) => { setIsEditUserOpen(v); if (!v) setSelectedUser(null) }}
           error={error}
           action = {"Edit User"}
+          targetUserId={selectedUser.id}
           successMessage={successMessage}
           isLoading={isLoading}
           formData={{

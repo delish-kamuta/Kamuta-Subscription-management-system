@@ -12,7 +12,7 @@ import type { BranchItem } from "~/store/branchesSlice"
 import { createBranch, updateBranch, deleteBranch } from "~/services/branches"
 import { AddBranchSheet } from "~/components/branches/AddBranchSheet"
 import { BranchPerformance } from "~/components/branches/BranchPerformance"
-import { UserRole } from "~/types/auth"
+import { UserRole, isAdmin } from "~/types/auth";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -243,7 +243,7 @@ export default function BranchesPage() {
     setIsEditOpen(true)
   }
 
-  if (currentUser?.role !== UserRole.ADMIN) {
+  if (!isAdmin(currentUser?.role)) {
     return (
       <main className="wrapper">
         <div className="flex items-center justify-center h-screen">

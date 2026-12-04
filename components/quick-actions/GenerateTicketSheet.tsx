@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react'
 import { useAppDispatch, useAppSelector } from '~/store/hooks'
 import { fetchBranchesThunk } from '~/store/branchesSlice'
 import { generateIrregularTicket } from '~/services/irregularTickets'
-import { UserRole } from '~/types/auth'
+import { UserRole, isAdmin } from '~/types/auth'
 import dayjs from 'dayjs'
 import { printQrTicket, downloadQrTicket, sendToMobilePrinter } from '~/lib/qr-utils'
 
@@ -41,7 +41,7 @@ export function GenerateTicketSheet({ open, onOpenChange }: GenerateTicketSheetP
 
   // Set default branch for non-admins
   useEffect(() => {
-    if (currentRole !== UserRole.ADMIN && user?.branch_id) {
+    if (!isAdmin(currentRole) && user?.branch_id) {
       setSelectedBranchId(user.branch_id);
     }
   }, [currentRole, user?.branch_id]);
@@ -98,7 +98,7 @@ export function GenerateTicketSheet({ open, onOpenChange }: GenerateTicketSheetP
         <form className='mt-6 space-y-6' onSubmit={(e) => e.preventDefault()}>
           <div className='grid grid-cols-1 md:grid-cols-2 gap-4'>
             {/* Branch Selection for Admin */}
-            {currentRole === UserRole.ADMIN && (
+            {isAdmin(currentRole) && (
               <div className='space-y-2 md:col-span-2'>
                 <label className='text-sm font-medium text-gray-700'>Branch</label>
                 <select 
