@@ -5,7 +5,7 @@ import { subscriptionStats } from "app/constants";
 import { Search, ChevronDown, Download } from "lucide-react"; // Importing icons
 // Local component state no longer needed after hook integration
 import { useAppSelector } from "~/store/hooks";
-import { UserRole } from "~/types/auth";
+import { UserRole, isAdmin } from "~/types/auth";
 import { Input } from "~/components/ui/input";
 import { Button } from "~/components/ui/button";
 import { exportToCsv } from "~/lib/utils";
@@ -23,7 +23,7 @@ const Subscription = () => {
   const [openRegister, setOpenRegister] = useState(false);
   const { user } = useAppSelector((state) => state.auth);
   const role = user?.role;
-  const isAdminOrCashier = role === UserRole.ADMIN || role === UserRole.CASHIER;
+  const isAdminOrCashier = isAdmin(role) || role === UserRole.CASHIER;
   const isCashier = role === UserRole.CASHIER;
   const { items: studentItems, loading: studentLoading, error: studentError } = useStudentSubscriptions();
   const { items: workerItems, loading: workerLoading, error: workerError } = useWorkerSubscriptions();
