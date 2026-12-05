@@ -20,6 +20,7 @@ import {
   listActivity,
   roleBadgeClass,
   roleLabel,
+  sourceLabel,
   type ActivityEntry,
   type ActivityFilters,
   type ActivityPagination,
@@ -27,12 +28,27 @@ import {
 } from "~/services/staffActivity";
 import { ActivityDetailSheet } from "~/components/activity/ActivityDetailSheet";
 
+/** Same as the backend default when no role is sent */
+const DEFAULT_ROLE = "admin,cashier,scanner";
+const EVERYONE = "admin,cashier,scanner,super_admin";
+
 const ROLE_OPTIONS = [
-  { value: "admin,cashier", label: "Admin + Cashier" },
+  { value: DEFAULT_ROLE, label: "Admin + Cashier + Scanner" },
   { value: "admin", label: "Admin" },
   { value: "cashier", label: "Cashier" },
+  { value: "scanner", label: "Scanner" },
   { value: "super_admin", label: "Super admin" },
-  { value: "admin,cashier,super_admin", label: "Everyone" },
+  { value: EVERYONE, label: "Everyone" },
+];
+
+const STAFF_ROLES = ["admin", "cashier", "scanner", "super_admin"];
+
+/** "All activity", or one of the scan views (fixed role + action, so scans don't drown the main log) */
+type View = "all" | "scans" | "rejected";
+const VIEWS: { value: View; label: string; action?: string }[] = [
+  { value: "all", label: "All activity" },
+  { value: "scans", label: "Meal scans", action: "MEAL_SCANNED" },
+  { value: "rejected", label: "Rejected scans", action: "MEAL_SCAN_REJECTED" },
 ];
 
 const selectClass = "w-full text-sm border border-gray-300 rounded-md px-3 py-2 bg-white";
@@ -48,7 +64,9 @@ export default function ActivityLogPage() {
   const usersLoaded = useAppSelector((s) => s.users.loaded);
 
   // Filters
-  const [role, setRole] = useState("admin,cashier");
+  const [view, setView] = useState<View>("all");
+  const [hideScans, setHideScans] = useState(false);
+  const [role, setRole] = useState(DEFAULT_ROLE);
   const [actorId, setActorId] = useState("");
   const [branchId, setBranchId] = useState("");
   const [action, setAction] = useState("");
@@ -95,17 +113,20 @@ export default function ActivityLogPage() {
   const staffOptions = useMemo(
     () =>
       (Array.isArray(users) ? users : [])
-        .filter((u: any) => ["admin", "cashier", "super_admin"].includes(String(u.role).toLowerCase()))
+        .filter((u: any) => STAFF_ROLES.includes(String(u.role).toLowerCase()))
         .map((u: any) => ({ id: String(u.id), name: `${u.full_name} (${roleLabel(String(u.role).toLowerCase())})` }))
         .sort((a, b) => a.name.localeCompare(b.name)),
     [users]
   );
 
+  const viewAction = VIEWS.find((v) => v.value === view)?.action;
+
   const filters: ActivityFilters = useMemo(() => {
-    const f: ActivityFilters = { role };
+    const f: ActivityFilters = { role: viewAction ? "scanner" : role };
     if (actorId) f.actor_id = actorId;
     if (branchId) f.branch_id = branchId;
-    if (action) f.action = action;
+    if (viewAction) f.action = viewAction;
+    else if (action) f.action = action;
     if (startDate) f.start_date = startDate;
     if (endDate) f.end_date = endDate;
     const term = debouncedSearch.trim();
@@ -116,7 +137,7 @@ export default function ActivityLogPage() {
       f.entity_id = entity.entity_id;
     }
     return f;
-  }, [role, actorId, branchId, action, startDate, endDate, debouncedSearch, showRaw, entity]);
+  }, [viewAction, role, actorId, branchId, action, startDate, endDate, debouncedSearch, showRaw, entity]);
 
   // List (newest first, paginated). The request id ignores outdated responses.
   const listRequest = useRef(0);
@@ -164,11 +185,17 @@ export default function ActivityLogPage() {
   const loginFailures = summary?.by_action.find((a) => a.action === "LOGIN_FAILED")?.count ?? 0;
   const mostActive = summary?.by_actor[0];
 
+  // "Hide meal scans": the backend can't exclude an action, so drop them from the current page
+  const canHideScans = view === "all" && action !== "MEAL_SCANNED";
+  const visibleItems = canHideScans && hideScans ? items.filter((e) => e.action !== "MEAL_SCANNED") : items;
+  const hiddenScans = items.length - visibleItems.length;
+
   const hasFilters = Boolean(
-    actorId || branchId || action || startDate || endDate || searchTerm || showRaw || entity || role !== "admin,cashier"
+    actorId || branchId || action || startDate || endDate || searchTerm || showRaw || entity || hideScans || role !== DEFAULT_ROLE
   );
   const clearFilters = () => {
-    setRole("admin,cashier");
+    setRole(DEFAULT_ROLE);
+    setHideScans(false);
     setActorId("");
     setBranchId("");
     setAction("");
@@ -185,7 +212,7 @@ export default function ActivityLogPage() {
     <main className="dashboard wrapper">
       <Header
         title="Activity Log"
-        description="Everything admins and cashiers do, newest first"
+        description="Everything admins, cashiers and scanners do, newest first"
         action={<SidebarTrigger className="rounded-md p-1 border border-transparent md:border-slate-200" />}
       />
 
@@ -197,9 +224,28 @@ export default function ActivityLogPage() {
         <SummaryCard
           label="Most active"
           value={mostActive ? mostActive.full_name : summary ? "—" : undefined}
-          hint={mostActive ? `${mostActive.count} actions · ${roleLabel(mostActive.role)}` : undefined}
+          hint={mostActive ? `${mostActive.count.toLocaleString()} actions` : undefined}
+          badge={mostActive ? (
+            <span className={`px-2 py-0.5 rounded-full text-xs ${roleBadgeClass(mostActive.role)}`}>{roleLabel(mostActive.role)}</span>
+          ) : undefined}
         />
       </section>
+
+      {/* Views: scans get their own tabs so they don't drown the main log */}
+      <div className="flex flex-wrap gap-2 mb-3" role="tablist">
+        {VIEWS.map((v) => (
+          <button
+            key={v.value}
+            type="button"
+            role="tab"
+            aria-selected={view === v.value}
+            onClick={() => withPageReset(setView)(v.value)}
+            className={`px-3 py-1.5 rounded-md text-sm border ${view === v.value ? "bg-blue-600 text-white border-blue-600" : "bg-white border-gray-300 text-gray-700"}`}
+          >
+            {v.label}
+          </button>
+        ))}
+      </div>
 
       <section className="bg-white rounded-lg shadow-sm">
         {/* Filters */}
@@ -218,9 +264,13 @@ export default function ActivityLogPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
             <Filter label="Role">
-              <select value={role} onChange={(e) => withPageReset(setRole)(e.target.value)} className={selectClass}>
-                {ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+              {viewAction ? (
+                <select disabled value="scanner" className={`${selectClass} bg-gray-50 text-gray-500`}><option value="scanner">Scanner</option></select>
+              ) : (
+                <select value={role} onChange={(e) => withPageReset(setRole)(e.target.value)} className={selectClass}>
+                  {ROLE_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              )}
             </Filter>
             <Filter label="Staff">
               <select value={actorId} onChange={(e) => withPageReset(setActorId)(e.target.value)} className={selectClass}>
@@ -235,10 +285,16 @@ export default function ActivityLogPage() {
               </select>
             </Filter>
             <Filter label="Action">
-              <select value={action} onChange={(e) => withPageReset(setAction)(e.target.value)} className={selectClass}>
-                <option value="">All</option>
-                {ACTIVITY_ACTIONS.map((a) => <option key={a} value={a}>{actionLabel(a)}</option>)}
-              </select>
+              {viewAction ? (
+                <select disabled value={viewAction} className={`${selectClass} bg-gray-50 text-gray-500`}>
+                  <option value={viewAction}>{actionLabel(viewAction)}</option>
+                </select>
+              ) : (
+                <select value={action} onChange={(e) => withPageReset(setAction)(e.target.value)} className={selectClass}>
+                  <option value="">All</option>
+                  {ACTIVITY_ACTIONS.map((a) => <option key={a} value={a}>{actionLabel(a)}</option>)}
+                </select>
+              )}
             </Filter>
           </div>
 
@@ -257,6 +313,13 @@ export default function ActivityLogPage() {
                   className="rounded border-gray-300" />
                 Show raw requests
               </label>
+              {canHideScans && (
+                <label className="flex items-center gap-2 text-sm text-gray-700 cursor-pointer">
+                  <input type="checkbox" checked={hideScans} onChange={(e) => setHideScans(e.target.checked)}
+                    className="rounded border-gray-300" />
+                  Hide meal scans
+                </label>
+              )}
             </div>
             {hasFilters && (
               <Button variant="ghost" className="text-sm" onClick={clearFilters}>Clear filters</Button>
@@ -275,9 +338,15 @@ export default function ActivityLogPage() {
 
         {!error && (
           <>
-            <div className="px-4 md:px-6 py-2 text-sm text-gray-500 bg-gray-50/50 flex justify-end gap-2">
+            <div className="px-4 md:px-6 py-2 text-sm text-gray-500 bg-gray-50/50 flex flex-wrap justify-end gap-2">
               {loading ? "Loading…" : (
                 <>
+                  {canHideScans && hideScans && (
+                    <span className="text-xs text-gray-400 self-center mr-auto">
+                      {hiddenScans > 0 ? `${hiddenScans} meal scan${hiddenScans === 1 ? "" : "s"} hidden on this page. ` : ""}
+                      Counts and pages still include meal scans; use the Meal scans tab to see only those.
+                    </span>
+                  )}
                   <span><span className="font-medium text-gray-900">{totalItems.toLocaleString()}</span> entries</span>
                   <span className="text-gray-400 text-xs self-center">(page {page} of {totalPages})</span>
                 </>
@@ -295,10 +364,11 @@ export default function ActivityLogPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {items.map((e) => {
+                  {visibleItems.map((e) => {
                     const risky = isRisky(e);
                     const actorRole = e.actor?.role ?? e.payload?.actor_role ?? null;
                     const status = e.payload?.status;
+                    const source = e.action === "MEAL_SCANNED" ? sourceLabel(e.payload?.data?.source) : null;
                     return (
                       <TableRow
                         key={e.id}
@@ -320,6 +390,7 @@ export default function ActivityLogPage() {
                               <div className={risky ? "text-orange-900" : ""}>{entryDescription(e)}</div>
                               <div className="text-xs text-gray-500 flex flex-wrap gap-2 mt-0.5">
                                 <span>{actionLabel(e.action)}</span>
+                                {source && <span className="px-1.5 rounded bg-gray-100 text-gray-600">{source}</span>}
                                 {typeof status === "number" && (
                                   <span className={status >= 400 ? (status === 403 ? "text-red-600 font-medium" : "text-orange-600") : "text-green-700"}>
                                     HTTP {status}{status === 403 ? " · blocked" : ""}
@@ -333,9 +404,11 @@ export default function ActivityLogPage() {
                       </TableRow>
                     );
                   })}
-                  {!loading && items.length === 0 && (
+                  {!loading && visibleItems.length === 0 && (
                     <TableRow>
-                      <TableCell colSpan={5} className="text-center text-sm text-gray-500 py-8">No activity matches these filters</TableCell>
+                      <TableCell colSpan={5} className="text-center text-sm text-gray-500 py-8">
+                        {items.length > 0 ? "Only meal scans on this page. Go to the next page or untick “Hide meal scans”." : "No activity matches these filters"}
+                      </TableCell>
                     </TableRow>
                   )}
                 </TableBody>
@@ -366,7 +439,8 @@ export default function ActivityLogPage() {
         onShowHistory={(ent, entId) => {
           setSelected(null);
           // A record's full history: every role, events and raw requests
-          setRole("admin,cashier,super_admin");
+          setView("all");
+          setRole(EVERYONE);
           setActorId("");
           setAction("");
           withPageReset(setEntity)({ entity: ent, entity_id: entId });
@@ -385,14 +459,21 @@ function Filter({ label, children }: { label: string; children: React.ReactNode 
   );
 }
 
-function SummaryCard({ label, value, hint, warn }: { label: string; value?: number | string; hint?: string; warn?: boolean }) {
+function SummaryCard({ label, value, hint, warn, badge }: {
+  label: string; value?: number | string; hint?: string; warn?: boolean; badge?: React.ReactNode;
+}) {
   return (
     <div className={`rounded-lg p-4 shadow-sm ${warn ? "bg-orange-50 border border-orange-200" : "bg-white"}`}>
       <p className="text-xs text-gray-500">{label}</p>
       <p className={`mt-1 text-xl font-semibold truncate ${warn ? "text-orange-700" : "text-gray-900"}`}>
         {value === undefined ? "…" : typeof value === "number" ? value.toLocaleString() : value}
       </p>
-      {hint && <p className="text-xs text-gray-500 mt-0.5 truncate">{hint}</p>}
+      {(hint || badge) && (
+        <div className="flex items-center gap-2 mt-0.5 min-w-0">
+          {badge}
+          {hint && <p className="text-xs text-gray-500 truncate">{hint}</p>}
+        </div>
+      )}
     </div>
   );
 }
