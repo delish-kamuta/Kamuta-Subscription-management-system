@@ -40,7 +40,7 @@ export function ActivityHistoryButton({ entity, entityId, title, className }: Pr
     let active = true;
     setLoading(true);
     setError(null);
-    listActivity({ entity, entity_id: entityId, role: "admin,cashier,super_admin", limit: 50 })
+    listActivity({ entity, entity_id: entityId, role: "admin,cashier,scanner,super_admin", limit: 50 })
       .then((res) => { if (active) setItems(res.items); })
       .catch((e: any) => { if (active) setError(e?.message || "Failed to load history"); })
       .finally(() => { if (active) setLoading(false); });

@@ -5,7 +5,7 @@ import { apiClient, ensureValidTokenOrMessage } from "~/lib/api"
  * The three GET endpoints are super admin only (others get 403).
  */
 
-export type StaffRole = "admin" | "cashier" | "super_admin" | string
+export type StaffRole = "admin" | "cashier" | "scanner" | "super_admin" | string
 
 export interface ActivityPayload {
   description?: string | null   // readable sentence — the main text to show
@@ -117,22 +117,49 @@ export const ACTIVITY_ACTIONS = [
   "ORDER_CREATED", "ORDER_UPDATED", "ORDER_MARKED_PAID", "ORDER_DELETED",
   "SHOP_SESSION_OPENED", "SHOP_SESSION_CLOSED", "SHOP_SESSION_REOPENED",
   "QR_OTP_GENERATED", "PRINTED_TICKET_GENERATED", "FEEDBACK_SUBMITTED",
+  "MEAL_SCANNED", "MEAL_SCAN_REJECTED",
+  "BUFFET_SHIFT_STARTED", "BUFFET_ENTRY_ADDED", "BUFFET_SHIFT_CLOSED",
 ] as const
 
 /** Actions most open to abuse: highlighted in the UI. */
 const RISKY_ACTIONS = new Set([
   "SUBSCRIPTION_MEALS_OVERRIDDEN", "SUBSCRIPTION_DELETED", "ORDER_DELETED",
   "USER_DELETED", "USER_PASSWORD_RESET_BY_ADMIN", "LOGIN_FAILED",
+  "MEAL_SCAN_REJECTED",
 ])
+
+/** A closed buffet shift whose plates don't add up. */
+export const hasBuffetGap = (e: ActivityEntry | null) =>
+  e?.action === "BUFFET_SHIFT_CLOSED" && Number(entryData(e)?.gap_plates) > 0
 
 /** A risky action, or a raw request that was refused (someone tried something not allowed). */
 export const isRisky = (e: ActivityEntry) =>
-  RISKY_ACTIONS.has(e.action) || e.payload?.status === 403
+  RISKY_ACTIONS.has(e.action) || e.payload?.status === 403 || hasBuffetGap(e)
+
+/** Where a scanned meal was paid from (`data.source`). */
+const SOURCE_LABELS: Record<string, string> = {
+  subscription: "Subscription",
+  worker_wallet: "Worker wallet",
+  prepaid: "Prepaid",
+  credit: "Credit",
+  paid_ticket: "Paid ticket",
+  digital_token: "Digital token",
+  printed_ticket: "Printed ticket",
+  otp: "QR code (OTP)",
+}
+export const sourceLabel = (source: unknown) =>
+  typeof source === "string" && source ? SOURCE_LABELS[source] ?? source.replace(/_/g, " ") : null
+
+const ACTION_LABELS: Record<string, string> = {
+  MEAL_SCAN_REJECTED: "Scan rejected",
+  QR_OTP_GENERATED: "QR code generated",
+}
 
 /** "SUBSCRIPTION_UPDATED" -> "Subscription updated"; raw HTTP actions are left as they are. */
 export const actionLabel = (action: string) => {
   if (!action) return "—"
   if (action.startsWith("HTTP ")) return action
+  if (ACTION_LABELS[action]) return ACTION_LABELS[action]
   const words = action.toLowerCase().split("_")
   return words.map((w, i) => (i === 0 ? w.charAt(0).toUpperCase() + w.slice(1) : w)).join(" ")
 }
@@ -147,7 +174,9 @@ export const roleBadgeClass = (role?: string | null) =>
       ? "bg-blue-100 text-blue-800"
       : role === "cashier"
         ? "bg-green-100 text-green-800"
-        : "bg-gray-100 text-gray-700"
+        : role === "scanner"
+          ? "bg-amber-100 text-amber-800"
+          : "bg-gray-100 text-gray-700"
 
 /** "4 Dec 2026, 10:42" in Kigali time. */
 export const formatKigali = (iso: string, withSeconds = false) =>
@@ -208,6 +237,20 @@ const DATA_LABELS: Record<string, string> = {
   user_name: "Student / worker",
   user_id: "Student / worker ID",
   qr_length: "QR code length",
+  client_name: "Client",
+  meal_type: "Meal type",
+  meal_types: "Meal types",
+  source: "Paid from",
+  remaining_meals: "Meals left",
+  remaining_balance: "Balance left (RWF)",
+  student_type: "Student type",
+  reason: "Reason",
+  scans_count: "Scans",
+  gap_plates: "Plate gap",
+  gap_rwf: "Gap (RWF)",
+  kind: "Entry type",
+  quantity: "Quantity",
+  error: "Error",
 }
 export const dataLabel = (key: string) => {
   if (DATA_LABELS[key]) return DATA_LABELS[key]
