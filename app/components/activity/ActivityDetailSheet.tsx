@@ -4,6 +4,11 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Separator } from "~/components/ui/separator";
 import {
   actionLabel,
+  dataLabel,
+  entryData,
+  entryDescription,
+  entrySubjectName,
+  entryTarget,
   formatKigali,
   isRisky,
   roleBadgeClass,
@@ -23,7 +28,9 @@ export function ActivityDetailSheet({ entry: e, onOpenChange, onShowHistory }: P
   const [showRaw, setShowRaw] = useState(false);
   const p = e?.payload ?? null;
   const changes = p?.changes && typeof p.changes === "object" ? Object.entries(p.changes) : [];
-  const data = p?.data && typeof p.data === "object" && Object.keys(p.data).length ? p.data : null;
+  const data = entryData(e);
+  const subject = entrySubjectName(e);
+  const target = entryTarget(e);
   const actorRole = e?.actor?.role ?? p?.actor_role ?? null;
 
   return (
@@ -47,7 +54,7 @@ export function ActivityDetailSheet({ entry: e, onOpenChange, onShowHistory }: P
               </div>
             )}
 
-            <p className="text-base font-medium text-gray-900">{p?.description || actionLabel(e.action)}</p>
+            <p className="text-base font-medium text-gray-900">{entryDescription(e)}</p>
 
             <dl className="grid grid-cols-3 gap-x-3 gap-y-2">
               <dt className="text-gray-500">Staff</dt>
@@ -56,6 +63,7 @@ export function ActivityDetailSheet({ entry: e, onOpenChange, onShowHistory }: P
                 <span className={`ml-1 px-2 py-0.5 rounded-full text-xs ${roleBadgeClass(actorRole)}`}>{roleLabel(actorRole)}</span>
                 {!e.actor && p?.actor_name && <span className="block text-xs text-gray-400">User no longer exists</span>}
               </dd>
+              {subject && (<><dt className="text-gray-500">For</dt><dd className="col-span-2 font-medium">{subject}</dd></>)}
               <dt className="text-gray-500">Time (Kigali)</dt>
               <dd className="col-span-2">{formatKigali(e.created_at, true)}</dd>
               <dt className="text-gray-500">Branch</dt>
@@ -96,19 +104,30 @@ export function ActivityDetailSheet({ entry: e, onOpenChange, onShowHistory }: P
               </>
             )}
 
-            {p?.entity && p?.entity_id && onShowHistory && (
+            {target && onShowHistory && (
               <button
                 type="button"
                 className="text-blue-700 underline text-sm"
-                onClick={() => onShowHistory(String(p.entity), String(p.entity_id))}
+                onClick={() => onShowHistory(target.entity, target.id)}
               >
-                View the full history of this {String(p.entity).replace(/_/g, " ")}
+                View the full history of this {target.entity.replace(/_/g, " ")}
               </button>
             )}
 
             {data && (
               <>
                 <Separator />
+                <div>
+                  <p className="font-medium mb-2">Details</p>
+                  <dl className="grid grid-cols-3 gap-x-3 gap-y-2">
+                    {Object.entries(data).map(([key, value]) => (
+                      <div key={key} className="contents">
+                        <dt className="text-gray-500">{dataLabel(key)}</dt>
+                        <dd className="col-span-2 break-all">{showValue(value)}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
                 <button type="button" className="text-sm text-gray-600 underline" onClick={() => setShowRaw((v) => !v)}>
                   {showRaw ? "Hide raw data" : "Show raw data"}
                 </button>

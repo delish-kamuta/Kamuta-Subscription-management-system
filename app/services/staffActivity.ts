@@ -161,6 +161,60 @@ export const formatKigali = (iso: string, withSeconds = false) =>
     ...(withSeconds ? { second: "2-digit" } : {}),
   })
 
+// ---------- Old entries ----------
+// Entries written before the super admin update put their context straight on
+// the payload (e.g. QR_OTP_GENERATED: { user_id, user_name, qr_length }) with no
+// description/entity/data. These helpers read both shapes.
+
+const STANDARD_PAYLOAD_KEYS = new Set([
+  "description", "entity", "entity_id", "actor_role", "actor_name",
+  "method", "path", "ip", "user_agent", "status", "changes", "data",
+])
+
+/** Extra context of an entry: `payload.data`, or the loose fields of an old entry. */
+export const entryData = (e: ActivityEntry | null): Record<string, unknown> | null => {
+  const p = e?.payload
+  if (!p || typeof p !== "object") return null
+  if (p.data && typeof p.data === "object" && Object.keys(p.data).length) return p.data
+  const loose = Object.fromEntries(Object.entries(p).filter(([k]) => !STANDARD_PAYLOAD_KEYS.has(k)))
+  return Object.keys(loose).length ? loose : null
+}
+
+/** The person the action was about (student/worker), when the entry names one. */
+export const entrySubjectName = (e: ActivityEntry | null): string | null => {
+  const d = entryData(e)
+  const name = d?.user_name ?? d?.client_name ?? d?.student_name ?? d?.full_name
+  return typeof name === "string" && name.trim() ? name : null
+}
+
+/** The readable sentence for an entry, built from old-style fields when there is no description. */
+export const entryDescription = (e: ActivityEntry): string => {
+  if (e.payload?.description) return e.payload.description
+  const name = entrySubjectName(e)
+  if (name && e.action === "QR_OTP_GENERATED") return `Generated a meal QR code for ${name}`
+  return name ? `${actionLabel(e.action)}: ${name}` : actionLabel(e.action)
+}
+
+/** The record the entry is about, for "View the full history". Old entries only carry user_id. */
+export const entryTarget = (e: ActivityEntry | null): { entity: string; id: string } | null => {
+  const p = e?.payload
+  if (p?.entity && p?.entity_id) return { entity: String(p.entity), id: String(p.entity_id) }
+  const userId = entryData(e)?.user_id
+  return userId ? { entity: "user", id: String(userId) } : null
+}
+
+/** "user_name" -> "User name"; a few keys get friendlier names. */
+const DATA_LABELS: Record<string, string> = {
+  user_name: "Student / worker",
+  user_id: "Student / worker ID",
+  qr_length: "QR code length",
+}
+export const dataLabel = (key: string) => {
+  if (DATA_LABELS[key]) return DATA_LABELS[key]
+  const s = key.replace(/_/g, " ")
+  return s.charAt(0).toUpperCase() + s.slice(1)
+}
+
 /** Show a changes/data value; money may arrive as a string like "15000.00". */
 export const showValue = (v: unknown): string => {
   if (v === null || v === undefined || v === "") return "—"

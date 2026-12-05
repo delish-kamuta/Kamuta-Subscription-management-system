@@ -5,6 +5,7 @@ import { useAppSelector } from "~/store/hooks";
 import { isSuperAdmin } from "~/types/auth";
 import {
   actionLabel,
+  entryDescription,
   formatKigali,
   isRisky,
   listActivity,
@@ -80,7 +81,7 @@ export function ActivityHistoryButton({ entity, entityId, title, className }: Pr
                 <div key={e.id} className={`rounded-md border p-3 ${risky ? "border-orange-200 bg-orange-50/60" : "border-gray-200"}`}>
                   <div className="flex items-start gap-2">
                     {risky && <AlertTriangle className="w-4 h-4 text-orange-600 shrink-0 mt-0.5" />}
-                    <p className="font-medium">{p?.description || actionLabel(e.action)}</p>
+                    <p className="font-medium">{entryDescription(e)}</p>
                   </div>
                   <p className="text-xs text-gray-500 mt-1">
                     {formatKigali(e.created_at)} · {e.actor?.full_name || p?.actor_name || "Unknown"}{" "}

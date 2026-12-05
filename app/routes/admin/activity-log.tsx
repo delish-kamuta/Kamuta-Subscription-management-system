@@ -13,6 +13,7 @@ import { isSuperAdmin } from "~/types/auth";
 import {
   ACTIVITY_ACTIONS,
   actionLabel,
+  entryDescription,
   formatKigali,
   getActivitySummary,
   isRisky,
@@ -316,7 +317,7 @@ export default function ActivityLogPage() {
                           <div className="flex items-start gap-2">
                             {risky && <AlertTriangle className="w-4 h-4 text-orange-600 shrink-0 mt-0.5" aria-label="Needs attention" />}
                             <div>
-                              <div className={risky ? "text-orange-900" : ""}>{e.payload?.description || actionLabel(e.action)}</div>
+                              <div className={risky ? "text-orange-900" : ""}>{entryDescription(e)}</div>
                               <div className="text-xs text-gray-500 flex flex-wrap gap-2 mt-0.5">
                                 <span>{actionLabel(e.action)}</span>
                                 {typeof status === "number" && (
