@@ -1,4 +1,4 @@
-import { apiClient, ensureValidTokenOrMessage } from "~/lib/api"
+import { API_BASE_URL, apiClient, ensureValidTokenOrMessage, getToken } from "~/lib/api"
 
 /** One payment: a student subscription payment or a worker wallet top-up. */
 export interface PaymentItem {
@@ -78,27 +78,64 @@ export async function listPayments(query: PaymentsQuery = {}): Promise<PaymentsR
   }
 }
 
-/** Every payment matching `query` (for export), fetched 100 at a time, 10 requests in parallel. */
-export async function listAllPayments(
-  query: PaymentsQuery = {},
-  { maxPages = 1000, concurrency = 10 }: { maxPages?: number; concurrency?: number } = {}
-): Promise<{ success: boolean; message?: string; items: PaymentItem[]; truncated: boolean }> {
-  const { page: _p, limit: _l, ...base } = query
-  const first = await listPayments({ ...base, page: 1, limit: 100 })
-  if (!first.success) return { success: false, message: first.message, items: [], truncated: false }
+export interface PaymentsExportResult {
+  success: boolean
+  message?: string
+  /** HTTP status when the server refused the export (401, 404, ...) */
+  status?: number
+}
 
-  let items = first.data
-  const reported = first.pagination?.total_pages ?? 1
-  const pages = Math.min(reported, maxPages)
-  for (let start = 2; start <= pages; start += concurrency) {
-    const batch: Promise<PaymentsResponse>[] = []
-    for (let p = start; p < Math.min(start + concurrency, pages + 1); p++) {
-      batch.push(listPayments({ ...base, page: p, limit: 100 }))
-    }
-    const results = await Promise.all(batch)
-    const failed = results.find((r) => !r.success)
-    if (failed) return { success: false, message: failed.message || "Failed to fetch payments", items: [], truncated: false }
-    for (const r of results) items = items.concat(r.data)
+/** "payments_huye-campus.xlsx" from a Content-Disposition header, without any folder part */
+function fileNameFrom(disposition: string | null): string {
+  const header = disposition || ""
+  const encoded = header.match(/filename\*=UTF-8''([^;]+)/i)
+  let name = ""
+  if (encoded) {
+    try { name = decodeURIComponent(encoded[1]) } catch { name = "" }
   }
-  return { success: true, items, truncated: reported > maxPages }
+  if (!name) name = header.match(/filename="?([^";]+)"?/i)?.[1] || ""
+  name = name.replace(/[\\/:*?"<>|]/g, "").trim()
+  return name || "payments.xlsx"
+}
+
+function saveFile(blob: Blob, fileName: string) {
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement("a")
+  link.href = url
+  link.download = fileName
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  // Give the browser a moment to start the download before freeing the file
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+/**
+ * Download the payments matching `query` as an Excel file built by the backend
+ * (admins only). Paging is ignored: the file holds every matching payment.
+ */
+export async function downloadPaymentsExcel(query: PaymentsQuery = {}): Promise<PaymentsExportResult> {
+  const tokenError = ensureValidTokenOrMessage()
+  if (tokenError) return { success: false, message: tokenError, status: 401 }
+
+  const { page: _p, limit: _l, ...filters } = query
+  const params = new URLSearchParams()
+  Object.entries(filters).forEach(([k, v]) => { if (v !== undefined && v !== null && v !== "") params.set(k, String(v)) })
+  const qs = params.toString() ? `?${params.toString()}` : ""
+
+  try {
+    // Raw token, no "Bearer ": the same header apiClient sends
+    const res = await fetch(`${API_BASE_URL}/payments/export${qs}`, {
+      headers: { Authorization: getToken() || "" },
+    })
+    if (!res.ok) {
+      // Errors come back as JSON, not as a file
+      const body = await res.json().catch(() => null)
+      return { success: false, status: res.status, message: body?.message || `Export failed (${res.status})` }
+    }
+    saveFile(await res.blob(), fileNameFrom(res.headers.get("Content-Disposition")))
+    return { success: true }
+  } catch (e: any) {
+    return { success: false, message: e?.message || "Network error" }
+  }
 }

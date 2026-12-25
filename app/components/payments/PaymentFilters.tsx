@@ -1,4 +1,4 @@
-import { Search, Calendar, Download } from "lucide-react";
+import { Search, Calendar, FileSpreadsheet, Loader2 } from "lucide-react";
 import { Input } from "~/components/ui/input";
 import { Button } from "~/components/ui/button";
 
@@ -24,11 +24,17 @@ interface PaymentFiltersProps {
   endDate: string;
   setEndDate: (value: string) => void;
   onClearFilters: () => void;
-  onExport: () => void;
+  /** Shows the "Export to Excel" button; leave out for users who may not export */
+  onExport?: () => void;
   exporting?: boolean;
+  exportError?: string | null;
   branches?: Option[];
   cashiers?: Option[];
 }
+
+const kigaliDay = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Africa/Kigali", year: "numeric", month: "2-digit", day: "2-digit",
+});
 
 const selectClass = "w-full text-sm border border-gray-300 rounded-md px-3 py-2 bg-white";
 
@@ -51,12 +57,22 @@ export default function PaymentFilters({
   onClearFilters,
   onExport,
   exporting = false,
+  exportError = null,
   branches = [],
   cashiers = [],
 }: PaymentFiltersProps) {
   const hasFilters = Boolean(
     searchTerm || branchFilter || cashierFilter || methodFilter || typeFilter || startDate || endDate
   );
+
+  // From the 1st of this month to today, as Kigali days (what the API expects)
+  const today = kigaliDay.format(new Date());
+  const monthStart = `${today.slice(0, 8)}01`;
+  const isThisMonth = startDate === monthStart && endDate === today;
+  const showThisMonth = () => {
+    setStartDate(monthStart);
+    setEndDate(today);
+  };
 
   return (
     <div className="p-4 md:p-6 border-b border-gray-200">
@@ -133,16 +149,32 @@ export default function PaymentFilters({
               className="text-sm outline-none"
             />
           </div>
+          <Button variant="outline" className="text-sm border-gray-300" onClick={showThisMonth} disabled={isThisMonth} aria-pressed={isThisMonth}>
+            This month
+          </Button>
           {hasFilters && (
             <Button variant="ghost" className="text-sm" onClick={onClearFilters}>
               Clear filters
             </Button>
           )}
         </div>
-        <Button variant="outline" className="text-sm border-gray-300" onClick={onExport} disabled={exporting}>
-          <Download className="w-4 h-4 mr-2" /> {exporting ? "Exporting..." : "Export"}
-        </Button>
+        {onExport && (
+          <Button
+            className="text-sm bg-green-700 text-white hover:bg-green-800"
+            onClick={onExport}
+            disabled={exporting}
+            title="Download the payments shown by these filters as an Excel file"
+          >
+            {exporting
+              ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden />
+              : <FileSpreadsheet className="w-4 h-4" aria-hidden />}
+            {exporting ? "Preparing file…" : "Export to Excel"}
+          </Button>
+        )}
       </div>
+      {exportError && (
+        <p className="mt-3 text-sm text-red-600" role="alert">{exportError}</p>
+      )}
     </div>
   );
 }

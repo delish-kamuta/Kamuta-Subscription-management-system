@@ -66,8 +66,9 @@ const Payments = () => {
           endDate={p.endDate}
           setEndDate={p.setEndDate}
           onClearFilters={p.clearFilters}
-          onExport={p.handleExport}
+          onExport={p.isAdmin ? p.handleExport : undefined}
           exporting={p.exporting}
+          exportError={p.exportError}
           branches={p.branches}
           cashiers={p.cashiers}
         />
