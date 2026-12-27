@@ -1,11 +1,12 @@
 import { useState, useEffect, useMemo, useRef } from "react";
+import { useLocation, useNavigate } from "react-router";
 import { useAppDispatch, useAppSelector } from "~/store/hooks";
 import { fetchBranchesThunk } from "~/store/branchesSlice";
 import { fetchUsersThunk } from "~/store/usersSlice";
-import { exportToCsv } from "~/lib/utils";
+import { logout } from "~/store/authSlice";
 import { UserRole, mapApiRoleToUserRole, isAdmin as isAdminRole } from "~/types/auth";
 import {
-  listAllPayments,
+  downloadPaymentsExcel,
   listPayments,
   type PaymentItem,
   type PaymentsPagination,
@@ -58,6 +59,9 @@ export const usePaymentStats = (itemsPerPage: number = 20) => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const navigate = useNavigate();
+  const location = useLocation();
 
   const [viewDetailsOpen, setViewDetailsOpen] = useState(false);
   const [selectedItem, setSelectedItem] = useState<PaymentItem | null>(null);
@@ -97,10 +101,12 @@ export const usePaymentStats = (itemsPerPage: number = 20) => {
     return () => clearTimeout(t);
   }, [searchTerm]);
 
-  // Change a filter and go back to page 1 in the same render
+  // Change a filter and go back to page 1 in the same render. An export error
+  // was about the old filters, so it goes too.
   const withPageReset = <T,>(setter: (v: T) => void) => (v: T) => {
     setter(v);
     setCurrentPage(1);
+    setExportError(null);
   };
 
   const isAdmin = isAdminRole(user?.role);
@@ -145,36 +151,37 @@ export const usePaymentStats = (itemsPerPage: number = 20) => {
   const totalItems = pagination?.total_items ?? 0;
   const totalPages = Math.max(1, pagination?.total_pages ?? 1);
 
+  // Excel file built by the backend from the current filters (admins only; the API refuses others)
   const handleExport = async () => {
-    if (exporting) return;
+    if (exporting || !isAdmin) return;
+    if (!loading && !error && totalItems === 0 &&
+        !window.confirm("No payments match these filters. Download an empty file anyway?")) return;
     setExporting(true);
-    try {
-      const res = await listAllPayments(query);
-      if (!res.success) throw new Error(res.message || "Failed to fetch export data");
-      if (res.truncated) {
-        alert(`Export limited to the most recent ${res.items.length.toLocaleString()} payments. Narrow the filters to export older ones.`);
-      }
-      const headers = [
-        "Payment ID", "Date & Time (Kigali)", "Client Name", "Reg Number", "Type",
-        "Meal Type", "Amount (RWF)", "Payment Method", "Branch", "Recorded By",
-      ];
-      const rows = res.items.map((p) => [
-        p.id,
-        formatKigaliDateTime(p.created_at),
-        p.client_name || "",
-        p.reg_number || "",
-        paymentTypeLabel(p.type),
-        p.meal_type || "",
-        p.amount,
-        paymentMethodLabel(p.payment_method),
-        p.branch_name || "",
-        p.recorded_by_name || "",
-      ]);
-      exportToCsv(headers, rows, "payments");
-    } catch (e: any) {
-      alert(`Export failed: ${e?.message || e}`);
-    } finally {
-      setExporting(false);
+    setExportError(null);
+    const res = await downloadPaymentsExcel(query);
+    setExporting(false);
+    if (res.success) return;
+
+    if (res.status === 401) {
+      // Login expired: same clean-up as the Log out button, then come back here after logging in
+      dispatch(logout());
+      try {
+        localStorage.removeItem("authToken");
+        localStorage.removeItem("authUser");
+      } catch {}
+      navigate("/auth/login", { state: { from: location } });
+    } else if (res.status === 404 && !query.branch_id) {
+      // Not about a branch: this backend has no export endpoint yet ("Route not found")
+      setExportError("Excel export isn't available on this server yet. The backend needs updating.");
+    } else if (res.status === 404) {
+      setBranchFilter("");
+      setCurrentPage(1);
+      dispatch(fetchBranchesThunk());
+      setExportError("Branch not found. The branch list has been reloaded, so pick the branch again.");
+    } else if (res.status !== undefined && res.status >= 500) {
+      setExportError("Could not generate the report, try again.");
+    } else {
+      setExportError(res.message || "Export failed.");
     }
   };
 
@@ -184,6 +191,7 @@ export const usePaymentStats = (itemsPerPage: number = 20) => {
   };
 
   const clearFilters = () => {
+    setExportError(null);
     setSearchTerm("");
     setDebouncedSearch("");
     setBranchFilter("");
@@ -205,7 +213,7 @@ export const usePaymentStats = (itemsPerPage: number = 20) => {
     currentPage,
     setCurrentPage,
     searchTerm,
-    setSearchTerm,
+    setSearchTerm: (v: string) => { setSearchTerm(v); setExportError(null); },
     branchFilter,
     setBranchFilter: withPageReset(setBranchFilter),
     cashierFilter,
@@ -223,6 +231,7 @@ export const usePaymentStats = (itemsPerPage: number = 20) => {
     branches,
     cashiers,
     exporting,
+    exportError,
     handleExport,
     viewDetailsOpen,
     setViewDetailsOpen,
