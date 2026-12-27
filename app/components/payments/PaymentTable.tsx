@@ -19,7 +19,6 @@ import type { PaymentItem } from "~/services/payments";
 import {
   formatKigaliDateTime,
   paymentMethodLabel,
-  paymentTypeLabel,
 } from "~/hooks/usePaymentStats";
 
 interface PaymentTableProps {
@@ -36,7 +35,6 @@ export default function PaymentTable({ payments, showBranch, onViewDetails }: Pa
         <TableHeader>
           <TableRow>
             <TableHead className="whitespace-nowrap">Client</TableHead>
-            <TableHead className="whitespace-nowrap hidden md:table-cell">Type</TableHead>
             <TableHead className="whitespace-nowrap">Amount</TableHead>
             <TableHead className="whitespace-nowrap">Method</TableHead>
             <TableHead className="whitespace-nowrap hidden lg:table-cell">Date & Time</TableHead>
@@ -52,7 +50,6 @@ export default function PaymentTable({ payments, showBranch, onViewDetails }: Pa
                 <div className="font-medium text-sm">{p.client_name || "—"}</div>
                 {p.reg_number && <div className="text-xs text-gray-500">{p.reg_number}</div>}
               </TableCell>
-              <TableCell className="text-sm hidden md:table-cell">{paymentTypeLabel(p.type)}</TableCell>
               <TableCell className="font-semibold text-green-600 whitespace-nowrap">{formatCurrency(p.amount)}</TableCell>
               <TableCell className="text-sm">{paymentMethodLabel(p.payment_method)}</TableCell>
               <TableCell className="text-sm text-muted-foreground whitespace-nowrap hidden lg:table-cell">
@@ -83,7 +80,7 @@ export default function PaymentTable({ payments, showBranch, onViewDetails }: Pa
           ))}
           {payments.length === 0 && (
             <TableRow>
-              <TableCell colSpan={8} className="text-center text-sm text-gray-500 py-8">
+              <TableCell colSpan={7} className="text-center text-sm text-gray-500 py-8">
                 No payments found
               </TableCell>
             </TableRow>
